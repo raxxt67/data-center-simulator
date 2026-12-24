@@ -1,0 +1,60 @@
+// Uji logika tanpa browser: THREE dan DOM diganti stub. Tampilan 3D tidak diuji.
+const vm=require('vm'),fs=require('fs'),assert=require('assert');
+class V{constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z}set(x,y,z){Object.assign(this,{x,y,z});return this}clone(){return new V(this.x,this.y,this.z)}setScalar(){return this}add(){return this}addScaledVector(){return this}multiplyScalar(){return this}distanceTo(){return 1}lerp(){return this}}
+class O{constructor(a,m){Object.assign(this,{position:new V,rotation:new V,scale:new V,repeat:new V,children:[],userData:{},material:m||{},isMesh:!!m,color:{set(){}},emissive:{set(){}},shadow:{mapSize:new V,camera:{}},shadowMap:{},domElement:{toDataURL:()=>'',setPointerCapture(){},clientWidth:1,clientHeight:1}})}
+add(...c){this.children.push(...c)}remove(c){this.children=this.children.filter(x=>x!==c)}clear(){this.children=[]}traverse(f){f(this);this.children.forEach(c=>c.traverse&&c.traverse(f))}intersectObjects(){return[]}setAnimationLoop(f){this.loop=f}load(){return new O}getWorldPosition(v){return v}getWorldDirection(v){return v}setFromCamera(){}setSize(){}setPixelRatio(){}render(){}updateMatrixWorld(){}updateProjectionMatrix(){}lookAt(){}}
+const els={},el=()=>({style:{},dataset:{},value:'',hidden:false,firstChild:{style:{}},insertAdjacentHTML(){},remove(){},setPointerCapture(){}}),timers=[],store={},noop=()=>{};
+const ctx=vm.createContext({console,Math,THREE:new Proxy({},{get:(_,k)=>k=='Vector3'?V:O}),window:{},innerWidth:1280,innerHeight:720,devicePixelRatio:1,addEventListener:noop,requestAnimationFrame:noop,setInterval:f=>timers.push(f),setTimeout:noop,clearTimeout:noop,
+localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v},document:{getElementById:i=>els[i]||(els[i]=el()),querySelectorAll:()=>[],body:{style:{},prepend:noop},createElement:()=>({getContext:()=>({fillRect:noop,fillText:noop})}),documentElement:{insertAdjacentHTML:noop}}});
+const AP={value:0,setValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(v){assert.ok(Number.isFinite(v),'audio NaN')}},node=()=>({gain:AP,frequency:AP,pan:AP,connect(){},start(){},stop(){}});
+ctx.window.AudioContext=function(){return{currentTime:0,sampleRate:100,destination:{},createOscillator:node,createGain:node,createBufferSource:node,createBiquadFilter:node,createStereoPanner:node,createBuffer:(c,n)=>({getChannelData:()=>new Float32Array(n)})}};
+for(const f of['game','update','staff','office','lift','dc'])vm.runInContext(fs.readFileSync(__dirname+`/../src/${f}.js`,'utf8'),ctx,{filename:f});
+const run=c=>vm.runInContext(c,ctx),tick=n=>{while(n--)timers.forEach(f=>f())},walk=s=>{for(let i=0;i<s*20;i++){run('stepStaff(.05)');if(i%20==0)tick(1)}};
+run(`cmd.start();S.money=1e5;S.racks[0]=[newSrv(),null,null,null];S.rp[0]=[0,-6,0];S.cables.push(['0-0-0','sw0']);sync();cmd.pow('0','0');resume()`);tick(10);
+assert.equal(run('S.racks[0][0].st'),'Online','server online');
+const m=run('S.money');run(`cmd.hire('m');cmd.hire('f');resume()`);assert.equal(run('S.money'),m-2000,'rekrut $1000');
+run(`Object.assign(S.racks[0][0],{hp:0,on:false,st:'Damaged'})`);tick(1);
+walk(8);assert.equal(run('S.emp.filter(e=>e.task).length'),1,'ketemu saat patroli, satu teknisi');walk(90);assert.ok(run('S.emp.some(e=>e.rack!=null||e.last>=0)'),'patroli');
+assert.ok(run('S.racks[0][0].hp>99&&S.racks[0][0].on'),'server diperbaiki');
+run(`cmd.open();$('dn').value='toko';$('de').value='.com';cmd.reg();resume()`);tick(1500);
+assert.ok(run('S.biz.host.length>0&&S.biz.host.length<=10'),'hosting sesuai kapasitas');assert.equal(run('S.biz.dom.length'),1,'domain terjual');
+for(const t of['shop','dom','web','fin','mon','mine','emp','biz'])run(`cmd.pc('${t}')`);
+run('cmd.set();resume();action();R.loop(16)');
+const n=run('S.biz.host.length');run('cmd.save();S=fresh();cmd.load()');
+assert.equal(run('S.emp.length'),2);assert.equal(run('S.biz.host.length'),n,'simpan/muat');
+run(`cmd.fire('0')`);assert.equal(run('S.emp.length'),1);
+const lift=(n,dx)=>run(`for(let i=0;i<${n};i++){const x=cam.position.x+(${dx});if(${dx}&&free(x,2))cam.position.x=x;stepLift(.05)}`);
+run(`mode='play';S.lv=0;cam.position.set(5,1.7,2)`);lift(80,.05);assert.ok(run("zone(cam.position.x,2)=='cab'"),'masuk lift');
+run('ride(1)');lift(250,0);assert.ok(run('S.lv==1&&LF.at==1&&LF.open>.9'),'lift naik');
+lift(100,-.05);assert.ok(run('cam.position.x<6.7'),'keluar di lantai 2');
+run('cam.position.set(3,7.9,2);ride(0)');lift(250,0);assert.ok(run('LF.at==0&&S.lv==1'),'lift dipanggil turun');
+assert.ok(run('SEATS.every((s,i)=>path(s,[-12,-6],free2)&&path(s,MEET[i%6],free2))'),'rute kantor');
+const u=run('S.money');run(`S.sites.push({d:'uji.com',srv:'0-0'});S.lv=1;cmd.hireIT('m');cmd.hireIT('f');resume()`);assert.equal(run('S.money'),u-2000);
+for(let i=0;i<6000;i++){run('stepOffice(.05)');if(i%20==0)tick(1)}assert.ok(run('S.chk.length>0'),'staf memeriksa website');
+run(`S.inv.netport=1;S.np.push([4,4,0]);S.cables=[['0-0-0','swx0_0']];sync();rebuild()`);assert.ok(run('S.racks[0][0].cab'),'network port menyambungkan server');
+run(`cmd.pc('it');resume();cmd.save();cmd.load()`);assert.equal(run('S.off.length'),2);assert.equal(run('S.np.length'),1);
+run(`resume();cmd.meet('1')`);for(let i=0;i<1500;i++)run('stepOffice(.05)');
+assert.ok(run("S.off.every(e=>e.act=='meet')"),'staf tiba di ruang rapat');run('wait=0;conv=null;mode="play";stepTalk(.01)');assert.ok(run('conv&&conv.lines.length>1'),'obrolan');
+run("cmd.decide('1')");assert.equal(run('S.buff.k'),1);
+run(`resume();S.lv=0;cam.position.set(-3,1.7,.5);S.money=1e6`);let m0=run('S.money');run("cmd.aiGo('Uji')");assert.equal(run('S.money'),m0,'AI ditolak tanpa syarat');
+run(`for(let i=0;i<4;i++){S.racks[i]=[0,1,2,3].map(()=>({...newSrv(),on:true,st:'Online',cab:true}));S.rp[i]=[i*2-3,-10,0]}`);run("cmd.aiGo('Uji')");assert.equal(run('S.money'),m0-20000,'biaya AI');
+run('resume()');tick(70);assert.equal(run('aiStat().st'),'ONLINE');run('S.racks.forEach(r=>r&&r.forEach(s=>s&&(s.on=false)))');tick(2);assert.equal(run('aiStat().st'),'OFFLINE');
+run('autosave();autosave();S=fresh();cmd.cont()');assert.equal(run('S.ai.name'),'Uji','autosave dimuat');
+store.dcsim='{rusak';assert.equal(run('readSave().ai.name'),'Uji','pulih dari backup');
+for(const x of['ai','it','emp','biz'])run(`cmd.pc('${x}')`);run('meetUI();resume();cmd.menu()');
+run(`resume();S.lv=0;S.racks=[];S.rp=[];S.cables=[];cam.position.set(0,1.7,5);ga=0`);
+run(`S.racks[0]=[{...newSrv(),on:true,st:'Online'}];S.rp[0]=[0,-10,0,1]`);
+assert.ok(run('valid(.92,-10)'),'rak berdempetan');assert.ok(!run('valid(.5,-10)'),'tumpang tindih ditolak');
+run(`S.racks[1]=[{...newSrv(),on:true,st:'Online'}];S.rp[1]=[.92,-10,0,1];S.cables=[['dc0-A','dc1-A']]`);
+assert.equal(run('links().length'),1,'link DC');run("S.racks[1][0].st='Offline'");assert.equal(run("dcStat('dc0-A')[0]"),'Disconnected');
+run(`S.racks[1][0].st='Online';S.biz.host=[{n:'a'}];S.co.trust=90;S.co.inv=[];market()`);assert.equal(run('S.co.inv.length'),1,'investor masuk');
+run(`cmd.pc('stock');resume();cmd.save();S=fresh();cmd.load()`);assert.equal(run('S.co.inv.length+S.cables.length'),2,'saham dan link tersimpan');
+const act=t=>{run(`target=()=>(${JSON.stringify(t)})`);const a=run('action()');a[1]();return a[0]},kab=()=>run('S.cables.length*10+S.inv.cable');
+run(`resume();S.cables=[];pend=null;S.inv.cable=1;sel='cable'`);act({t:'port',id:'dc0-A'});act({t:'port',id:'dc1-A'});assert.equal(kab(),10,'colok kabel antar-DC');
+run('sel=null');assert.match(act({t:'port',id:'dc0-A'}),/Cabut kabel/);assert.equal(kab(),1,'cabut kabel');
+run(`S.inv.dcrack=1;sel='dcrack';ghost.ok=true;ghost.tx=5;ghost.tz=-12;ga=0`);act(null);assert.equal(run('S.rp[2][3]'),1,'pasang rak DC');
+run('sel=null');act({t:'rack',i:2});assert.equal(run('S.inv.dcrack'),1,'angkat rak DC');
+run('S.racks[0][0].on=true;beep(1)');tick(3);
+run('cmd.save()');const lama=JSON.parse(store.dcsim),jml=run('servers().length');delete lama.co;delete lama.inv.dcrack;lama.v=2;store.dcsim=JSON.stringify(lama);
+run('S=fresh();cmd.load()');assert.equal(run('servers().length'),jml,'save lama');assert.equal(run('S.co.trust+S.inv.dcrack'),50,'migrasi save lama');
+console.log('SEMUA UJI LOGIKA LULUS');
